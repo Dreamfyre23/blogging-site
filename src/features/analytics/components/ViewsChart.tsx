@@ -4,21 +4,30 @@ import type { ViewsDataPoint } from '@/types'
 
 interface ViewsChartProps {
   data: ViewsDataPoint[]
+  title?: string
+  description?: string
 }
 
-export function ViewsChart({ data }: ViewsChartProps) {
-  const maxViews = Math.max(...data.map((point) => point.views), 1)
+export function ViewsChart({
+  data,
+  title = 'Engagement activity (last 7 days)',
+  description = 'Daily reactions and comments across your published articles.',
+}: ViewsChartProps) {
+  const maxVal = Math.max(...data.map((point) => point.views), 0)
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Article views (last 7 days)</CardTitle>
-        <CardDescription>Placeholder daily read volume across published posts.</CardDescription>
+        <CardTitle>{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="flex h-56 items-end justify-between gap-2 sm:gap-4 pt-4">
           {data.map((point) => {
-            const heightPercent = Math.max(Math.round((point.views / maxViews) * 100), 8)
+            const heightPercent =
+              maxVal > 0 && point.views > 0
+                ? Math.max(Math.round((point.views / maxVal) * 100), 8)
+                : 0
             return (
               <div
                 key={point.label}
