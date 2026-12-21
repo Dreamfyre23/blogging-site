@@ -128,6 +128,7 @@ export function DashboardArticlesPage() {
 
     async function load() {
       const res = await listManageableArticles({
+        authorId: user!.id,
         status: filter,
         search,
         sort,

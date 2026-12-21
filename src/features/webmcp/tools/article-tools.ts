@@ -88,6 +88,7 @@ export function createArticleTools(ctx: WebMCPToolContext): WebMCPToolDefinition
             : 20
 
         const res = await listManageableArticles({
+          includeEditablePublications: true,
           status,
           search: asOptionalString(input.search),
           page,

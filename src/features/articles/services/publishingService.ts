@@ -340,6 +340,8 @@ export async function getScheduledPublishFailures(): Promise<ScheduledFailureRec
 }
 
 export async function listManageableArticles(params: {
+  authorId?: string
+  includeEditablePublications?: boolean
   status?: ArticleStatus | 'all'
   search?: string
   sort?: 'updated_desc' | 'updated_asc' | 'published_desc'
@@ -348,6 +350,17 @@ export async function listManageableArticles(params: {
 }): Promise<{ items: ManagedArticleItem[]; totalCount: number; error?: string }> {
   if (!isSupabaseConfigured || !supabase) {
     return { items: [], totalCount: 0 }
+  }
+
+  let scopedUserId = params.authorId
+  if (!scopedUserId) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    if (!user) {
+      return { items: [], totalCount: 0 }
+    }
+    scopedUserId = user.id
   }
 
   const page = params.page ?? 1
@@ -361,6 +374,23 @@ export async function listManageableArticles(params: {
       'id, title, slug, excerpt, status, visibility, cover_image_url, publication_id, category_id, author_id, review_note, published_at, scheduled_at, submitted_at, updated_at, created_at, publication:publications(name, slug), author:profiles!articles_author_id_fkey(display_name, username), article_tags(tag:tags(name))',
       { count: 'exact' },
     )
+
+  if (params.includeEditablePublications && !params.authorId) {
+    const { data: pubRoles } = await supabase
+      .from('publication_members')
+      .select('publication_id')
+      .eq('user_id', scopedUserId)
+      .in('role', ['owner', 'admin', 'editor'])
+
+    const editablePubIds = (pubRoles ?? []).map((r) => r.publication_id)
+    if (editablePubIds.length > 0) {
+      query = query.or(`author_id.eq.${scopedUserId},publication_id.in.(${editablePubIds.join(',')})`)
+    } else {
+      query = query.eq('author_id', scopedUserId)
+    }
+  } else {
+    query = query.eq('author_id', scopedUserId)
+  }
 
   if (params.status && params.status !== 'all') {
     query = query.eq('status', params.status)
