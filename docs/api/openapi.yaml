@@ -1,0 +1,167 @@
+openapi: 3.1.0
+info:
+  title: Blogging Platform REST API
+  version: 1.0.0
+  description: |
+    Programmatic publishing API for managing articles, scheduling, media uploads,
+    publications, and author profiles. Authenticate with a personal access token
+    using `Authorization: Bearer bp_live_<token>`.
+servers:
+  - url: /api/v1
+    description: API v1 base path (also served dynamically at /api/v1/openapi.json)
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: bp_live_<random>
+      description: |
+        Personal access token issued from `/dashboard/developer`.
+        Only the SHA-256 hash is stored server-side.
+        Optional non-secret client header: `X-App-Key: bp_pub_web_v1` (logging only; never authorizes access).
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+      description: Prevents duplicate mutations across retries (24-hour TTL).
+    ArticleId:
+      name: articleId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PublicationId:
+      name: publicationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+x-scopes:
+  - articles:read
+  - articles:write
+  - articles:publish
+  - media:write
+  - publications:read
+  - profile:read
+x-rate-limits:
+  per_token_per_minute: 60
+  per_user_per_minute: 120
+  headers:
+    - X-RateLimit-Limit
+    - X-RateLimit-Remaining
+    - X-RateLimit-Reset
+    - Retry-After
+x-planned-webhooks:
+  - article.created
+  - article.updated
+  - article.published
+  - article.unpublished
+  - article.deleted
+paths:
+  /articles:
+    get:
+      summary: List accessible articles (scope articles:read)
+    post:
+      summary: Create a draft or pending_review article (scope articles:write)
+  /articles/{articleId}:
+    get:
+      summary: Get article details (scope articles:read)
+    patch:
+      summary: Update article metadata and content (scope articles:write)
+    delete:
+      summary: Delete an article (scope articles:write)
+  /articles/{articleId}/publish:
+    post:
+      summary: Publish an article immediately (scope articles:publish)
+  /articles/{articleId}/unpublish:
+    post:
+      summary: Unpublish an article back to draft (scope articles:publish)
+  /articles/{articleId}/schedule:
+    post:
+      summary: Schedule an article for future publication (scope articles:publish)
+  /media/upload:
+    post:
+      summary: Upload PNG, JPEG, WebP, or GIF image up to 10 MB (scope media:write; requires server-side SUPABASE_SERVICE_ROLE_KEY)
+  /publications:
+    get:
+      summary: List publications you belong to (scope publications:read)
+  /publications/{publicationId}:
+    get:
+      summary: Get publication details, role, and categories (scope publications:read)
+  /profile:
+    get:
+      summary: Get the authenticated token owner profile (scope profile:read)
+  /bookmarks:
+    get:
+      summary: List private bookmarked articles (scope articles:read)
+    post:
+      summary: Bookmark a published article (scope articles:write)
+    delete:
+      summary: Remove a bookmark (scope articles:write)
+  /articles/{articleId}/bookmark:
+    post:
+      summary: Bookmark an article by ID (scope articles:write)
+    delete:
+      summary: Remove an article bookmark by ID (scope articles:write)
+  /articles/{articleId}/reactions:
+    post:
+      summary: Set or change like/clap reaction on an article (scope articles:write)
+    put:
+      summary: Set or change like/clap reaction on an article (scope articles:write)
+    delete:
+      summary: Remove your reaction from an article (scope articles:write)
+  /articles/{articleId}/comments:
+    get:
+      summary: List published comments on an article (scope articles:read)
+    post:
+      summary: Create a comment or threaded reply (scope articles:write)
+  /comments/{commentId}:
+    patch:
+      summary: Edit your comment or moderate comment status (scope articles:write)
+    delete:
+      summary: Soft-delete a comment (scope articles:write)
+  /comments/{commentId}/reactions:
+    post:
+      summary: React to a comment (scope articles:write)
+    delete:
+      summary: Remove comment reaction (scope articles:write)
+  /authors/{userId}/follow:
+    post:
+      summary: Follow an author (scope articles:write)
+    delete:
+      summary: Unfollow an author (scope articles:write)
+  /publications/{publicationId}/follow:
+    post:
+      summary: Follow a publication (scope articles:write)
+    delete:
+      summary: Unfollow a publication (scope articles:write)
+  /notifications:
+    get:
+      summary: List in-app notifications (scope profile:read)
+  /notifications/{notificationId}/read:
+    post:
+      summary: Mark a notification as read (scope articles:write)
+  /notifications/read-all:
+    post:
+      summary: Mark all notifications as read (scope articles:write)
+  /feed:
+    get:
+      summary: Personalized chronological reader feed (scope articles:read)
+  /history:
+    get:
+      summary: List private reading history (scope articles:read)
+    delete:
+      summary: Remove one history entry or clear history (scope articles:write)
+  /openapi.json:
+    get:
+      summary: Fetch the full machine-readable OpenAPI 3.1 JSON specification
+      security: []

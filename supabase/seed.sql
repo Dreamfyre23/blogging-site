@@ -1,0 +1,2 @@
+-- Seed data placeholder for local Supabase development.
+-- Populate this file once database migrations are created.
