@@ -15,7 +15,11 @@ export async function GET(request: NextRequest) {
     rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/dashboard'
 
   if (!code) {
-    return NextResponse.redirect(`${origin}/login?error=oauth_missing_code`)
+    return NextResponse.redirect(
+      nextPath === '/reset-password'
+        ? `${origin}/reset-password?error=recovery_missing_code`
+        : `${origin}/login?error=oauth_missing_code`,
+    )
   }
 
   const supabase = await createServerSupabaseClient()
@@ -25,7 +29,11 @@ export async function GET(request: NextRequest) {
 
   const { error } = await supabase.auth.exchangeCodeForSession(code)
   if (error) {
-    return NextResponse.redirect(`${origin}/login?error=oauth_callback_failed`)
+    return NextResponse.redirect(
+      nextPath === '/reset-password'
+        ? `${origin}/reset-password?error=recovery_link_expired`
+        : `${origin}/login?error=oauth_callback_failed`,
+    )
   }
 
   return NextResponse.redirect(`${origin}${nextPath}`)

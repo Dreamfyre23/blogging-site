@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { AuthFormCard } from '@/features/auth/components/AuthFormCard'
 import { AuthStatusAlert } from '@/features/auth/components/AuthStatusAlert'
@@ -12,15 +12,49 @@ import { useAuth } from '@/features/auth/hooks/useAuth'
 import { updateUserPassword } from '@/features/auth/services/authService'
 import { validatePassword, validatePasswordConfirmation } from '@/features/auth/utils/validation'
 import { ROUTES } from '@/lib/routes'
+import { supabase } from '@/lib/supabase'
 
 export function ResetPasswordPage() {
   const router = useRouter()
-  const { isAuthenticated, isLoading } = useAuth()
+  const searchParams = useSearchParams()
+  const { isAuthenticated, isLoading, signOut } = useAuth()
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [exchangingCode, setExchangingCode] = useState(Boolean(searchParams.get('code')))
+  const [exchangeError, setExchangeError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<{ password?: string; confirmPassword?: string }>({})
+
+  const urlError = searchParams.get('error')
+  const urlErrorMessage =
+    urlError === 'recovery_link_expired' || urlError === 'recovery_missing_code'
+      ? 'This password reset link is invalid or has expired. Please request a new password reset link.'
+      : searchParams.get('error_description')
+
+  useEffect(() => {
+    const code = searchParams.get('code')
+    if (!code || !supabase) return
+
+    let cancelled = false
+    supabase.auth
+      .exchangeCodeForSession(code)
+      .then(({ error: codeErr }) => {
+        if (cancelled) return
+        if (codeErr) {
+          setExchangeError(
+            'This password reset link is invalid or has expired. Please request a new password reset link.',
+          )
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setExchangingCode(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [searchParams])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -35,17 +69,21 @@ export function ResetPasswordPage() {
 
     setSubmitting(true)
     const result = await updateUserPassword(password)
-    setSubmitting(false)
-
     if (result.error) {
+      setSubmitting(false)
       setError(result.error)
       return
     }
 
+    await signOut()
+    setSubmitting(false)
+
     router.replace(
-      `${ROUTES.login}?message=${encodeURIComponent('Your password has been updated. You can continue signing in.')}`,
+      `${ROUTES.login}?message=${encodeURIComponent('Your password has been updated. Sign in with your new password.')}`,
     )
   }
+
+  const displayError = exchangeError || urlErrorMessage
 
   return (
     <AuthFormCard
@@ -60,11 +98,13 @@ export function ResetPasswordPage() {
         </>
       }
     >
-      {isLoading ? (
+      {isLoading || exchangingCode ? (
         <div className="flex items-center justify-center py-6 text-sm text-muted-foreground">
           <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
           Verifying recovery session...
         </div>
+      ) : displayError && !isAuthenticated ? (
+        <AuthStatusAlert variant="error" message={displayError} />
       ) : !isAuthenticated ? (
         <AuthStatusAlert
           variant="info"

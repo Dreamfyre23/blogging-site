@@ -63,7 +63,7 @@ export async function signUpWithEmail(input: SignUpInput): Promise<AuthResult> {
     email,
     password: input.password,
     options: {
-      emailRedirectTo: `${window.location.origin}/login`,
+      emailRedirectTo: `${window.location.origin}/auth/callback?next=/login`,
       data: {
         display_name: displayName,
         username,
@@ -144,7 +144,7 @@ export async function requestPasswordReset(email: string): Promise<AuthResult> {
   const { error } = await resolved.client.auth.resetPasswordForEmail(
     email.trim().toLowerCase(),
     {
-      redirectTo: `${window.location.origin}/reset-password`,
+      redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
     },
   )
 
