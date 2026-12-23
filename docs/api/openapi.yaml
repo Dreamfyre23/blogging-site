@@ -90,7 +90,7 @@ paths:
       summary: Schedule an article for future publication (scope articles:publish)
   /media/upload:
     post:
-      summary: Upload PNG, JPEG, WebP, or GIF image up to 10 MB (scope media:write; requires server-side SUPABASE_SERVICE_ROLE_KEY)
+      summary: Upload PNG, JPEG, WebP, or GIF image up to 10 MB (scope media:write)
   /publications:
     get:
       summary: List publications you belong to (scope publications:read)

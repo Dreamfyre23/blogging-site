@@ -20,7 +20,7 @@ const ENDPOINTS = [
   { method: 'POST', path: '/articles/:articleId/publish', scope: 'articles:publish', desc: 'Publish immediately (optional visibility: public | unlisted).' },
   { method: 'POST', path: '/articles/:articleId/unpublish', scope: 'articles:publish', desc: 'Unpublish an article back to draft.' },
   { method: 'POST', path: '/articles/:articleId/schedule', scope: 'articles:publish', desc: 'Schedule publication with future ISO scheduled_at timestamp.' },
-  { method: 'POST', path: '/media/upload', scope: 'media:write', desc: 'Upload PNG/JPEG/WebP/GIF (max 10 MB) as multipart/form-data. Requires server-side SUPABASE_SERVICE_ROLE_KEY.' },
+  { method: 'POST', path: '/media/upload', scope: 'media:write', desc: 'Upload PNG/JPEG/WebP/GIF (max 10 MB) as multipart/form-data to Supabase Storage.' },
   { method: 'GET', path: '/publications', scope: 'publications:read', desc: 'List publications you belong to with your role.' },
   { method: 'GET', path: '/publications/:publicationId', scope: 'publications:read', desc: 'Retrieve publication metadata, categories, and member count.' },
   { method: 'GET', path: '/profile', scope: 'profile:read', desc: 'Retrieve the authenticated token owner profile.' },
@@ -76,7 +76,7 @@ curl -X POST ${baseUrl}/api/v1/articles \\
 curl -X POST ${baseUrl}/api/v1/articles/ARTICLE_ID/publish \\
   -H "Authorization: Bearer bp_live_YOUR_TOKEN"
 
-# Or upload cover + inline image in the same POST /articles request (requires articles:write + media:write + SUPABASE_SERVICE_ROLE_KEY):
+# Or upload cover + inline image in the same POST /articles request (requires articles:write + media:write):
 curl -X POST ${baseUrl}/api/v1/articles \\
   -H "Authorization: Bearer bp_live_YOUR_TOKEN" \\
   -F 'payload={"title":"Post with Images","content":{"type":"doc","content":[{"type":"image","attrs":{"src":"attachment://diagram.png","alt":"Architecture"}}]}}' \\

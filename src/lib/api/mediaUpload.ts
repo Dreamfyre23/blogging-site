@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { API_MAX_IMAGE_BYTES, API_MAX_JSON_BYTES, EXTENSION_BY_MIME } from '@/lib/api/constants'
-import { callApiGateway, createServerStorageAdminClient, type GatewayRateLimit } from '@/lib/api/supabaseGateway'
+import { callApiGateway, createServerStorageAdminClient, type GatewayRateLimit, type GatewayResult } from '@/lib/api/supabaseGateway'
 import {
   buildSafeStoragePath,
   detectImageMimeFromBytes,
@@ -8,6 +8,19 @@ import {
   isAllowedImageMime,
   parseJsonBody,
 } from '@/lib/api/validation/requests'
+
+function getSupabasePublicEnv(): { url: string; anonKey: string } {
+  const url = (
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
+    process.env.VITE_SUPABASE_URL?.trim() ||
+    ''
+  ).replace(/\/+$/, '')
+  const anonKey =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
+    process.env.VITE_SUPABASE_ANON_KEY?.trim() ||
+    ''
+  return { url, anonKey }
+}
 
 const MAX_MULTIPART_ARTICLE_BYTES = 25 * 1024 * 1024 // 25 MB combined multipart form limit
 const COVER_FIELD_NAMES = new Set(['cover_image', 'cover', 'coverImage'])
@@ -79,11 +92,13 @@ export async function validateImageUploadFile(
 
 export async function uploadValidatedImageToStorage(params: {
   token: string
+  authKind?: 'api_token' | 'oauth_token'
   ctx: { request_id: string; client_id: string | null }
   file: ValidatedImageFile
   kind: 'cover' | 'inline' | 'logo' | 'publication_cover'
   publicationId?: string | null
   logPath: string
+  prepareUpload?: (payload: Record<string, unknown>) => Promise<GatewayResult>
 }): Promise<
   | {
       ok: true
@@ -104,16 +119,88 @@ export async function uploadValidatedImageToStorage(params: {
     }
 > {
   const startMs = Date.now()
+  const authKind = params.authKind ?? 'api_token'
   const targetPubId =
     params.kind === 'logo' || params.kind === 'publication_cover'
       ? params.publicationId ?? null
       : null
 
-  const prep = await callApiGateway(params.token, 'media.prepare', {
+  const adminClient = createServerStorageAdminClient()
+  if (!adminClient) {
+    const { url: supabaseUrl, anonKey } = getSupabasePublicEnv()
+    if (!supabaseUrl || !anonKey) {
+      return {
+        ok: false,
+        status: 500,
+        code: 'CONFIGURATION_ERROR',
+        message: 'Supabase URL or anon key is not configured.',
+      }
+    }
+
+    const edgeForm = new FormData()
+    const ext = EXTENSION_BY_MIME[params.file.mime] || 'png'
+    const arrayBuffer = params.file.bytes.buffer.slice(
+      params.file.bytes.byteOffset,
+      params.file.bytes.byteOffset + params.file.bytes.byteLength,
+    ) as ArrayBuffer
+    edgeForm.set('file', new Blob([arrayBuffer], { type: params.file.mime }), `${params.kind}.${ext}`)
+    edgeForm.set('kind', params.kind)
+    if (targetPubId) edgeForm.set('publication_id', targetPubId)
+
+    let edgeRes: Response
+    try {
+      edgeRes = await fetch(`${supabaseUrl}/functions/v1/api-media-upload`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${params.token}`,
+          apikey: anonKey,
+          'x-bp-auth-kind': authKind,
+          'x-bp-request-id': params.ctx.request_id,
+        },
+        body: edgeForm,
+      })
+    } catch {
+      return {
+        ok: false,
+        status: 502,
+        code: 'UPLOAD_FAILED',
+        message: 'Unable to reach media upload service.',
+      }
+    }
+
+    const edgeJson = (await edgeRes.json().catch(() => null)) as Record<string, unknown> | null
+    if (!edgeRes.ok || !edgeJson?.ok || typeof edgeJson.url !== 'string') {
+      return {
+        ok: false,
+        status: edgeRes.status || 500,
+        code: (typeof edgeJson?.error_code === 'string' && edgeJson.error_code) || 'UPLOAD_FAILED',
+        message:
+          (typeof edgeJson?.error_message === 'string' && edgeJson.error_message) ||
+          'Unable to upload image via media service.',
+        rate_limit: edgeJson?.rate_limit as GatewayRateLimit | undefined,
+      }
+    }
+
+    return {
+      ok: true,
+      url: edgeJson.url,
+      bucket: (edgeJson.bucket as 'article-images' | 'publication-assets') || 'article-images',
+      path: String(edgeJson.path || ''),
+      kind: String(edgeJson.kind || params.kind),
+      mime_type: String(edgeJson.mime_type || params.file.mime),
+      size_bytes: Number(edgeJson.size_bytes || params.file.size),
+      rate_limit: edgeJson.rate_limit as GatewayRateLimit | undefined,
+    }
+  }
+
+  const preparePayload = {
     ...params.ctx,
     publication_id: targetPubId,
     kind: params.kind,
-  })
+  }
+  const prep = params.prepareUpload
+    ? await params.prepareUpload(preparePayload)
+    : await callApiGateway(params.token, 'media.prepare', preparePayload)
 
   if (!prep.ok || !prep.data || typeof prep.data !== 'object') {
     return {
@@ -129,18 +216,6 @@ export async function uploadValidatedImageToStorage(params: {
     user_id: string
     bucket: 'article-images' | 'publication-assets'
     publication_id?: string
-  }
-
-  const adminClient = createServerStorageAdminClient()
-  if (!adminClient) {
-    return {
-      ok: false,
-      status: 503,
-      code: 'STORAGE_SERVER_KEY_MISSING',
-      message:
-        'Headless API media uploads require SUPABASE_SERVICE_ROLE_KEY in the server environment (never exposed to the browser).',
-      rate_limit: prep.rate_limit,
-    }
   }
 
   const ext = EXTENSION_BY_MIME[params.file.mime] || 'png'

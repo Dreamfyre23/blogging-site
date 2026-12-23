@@ -1,11 +1,11 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
-import { API_MAX_IMAGE_BYTES, API_RATE_LIMITS, API_SCOPES, EXTENSION_BY_MIME } from '@/lib/api/constants'
+import { API_MAX_IMAGE_BYTES, API_RATE_LIMITS, API_SCOPES } from '@/lib/api/constants'
+import { uploadValidatedImageToStorage } from '@/lib/api/mediaUpload'
 import { OPENAPI_SPEC } from '@/lib/api/openapiSpec'
-import { createServerStorageAdminClient, type GatewayResult } from '@/lib/api/supabaseGateway'
+import { type GatewayResult } from '@/lib/api/supabaseGateway'
 import {
-  buildSafeStoragePath,
   detectImageMimeFromBytes,
   isAllowedImageMime,
 } from '@/lib/api/validation/requests'
@@ -402,55 +402,40 @@ export function createBloggingMcpServer(
         })
       }
 
-      const prep = await run('media.prepare', { kind, ...(publication_id ? { publication_id } : {}) })
-      if (!prep.ok || !prep.data || typeof prep.data !== 'object') {
-        return toMcpToolResult(prep)
-      }
-
-      const admin = createServerStorageAdminClient()
-      if (!admin) {
-        return toMcpToolResult({
-          ok: false,
-          status: 503,
-          error_code: 'STORAGE_SERVER_KEY_MISSING',
-          error_message: 'Headless MCP image uploads require SUPABASE_SERVICE_ROLE_KEY in the server environment.',
-        })
-      }
-
-      const prepData = prep.data as {
-        user_id: string
-        bucket: 'article-images' | 'publication-assets'
-        publication_id?: string
-      }
-      const ext = EXTENSION_BY_MIME[detectedMime] || 'png'
-      const folder = prepData.bucket === 'publication-assets' && prepData.publication_id
-        ? prepData.publication_id
-        : prepData.user_id
-      const storagePath = buildSafeStoragePath(folder, kind, ext)
-
-      const { error: upErr } = await admin.storage.from(prepData.bucket).upload(storagePath, buffer, {
-        contentType: detectedMime,
-        cacheControl: '3600',
-        upsert: false,
+      const uploaded = await uploadValidatedImageToStorage({
+        token: creds.token,
+        authKind: creds.kind === 'oauth' ? 'oauth_token' : 'api_token',
+        ctx: { request_id: requestId, client_id: 'mcp-server' },
+        file: {
+          ok: true,
+          bytes: new Uint8Array(buffer),
+          mime: detectedMime,
+          size: buffer.length,
+        },
+        kind,
+        publicationId: publication_id ?? null,
+        logPath: '/mcp#upload_article_image',
+        prepareUpload: (p) => run('media.prepare', p),
       })
 
-      if (upErr) {
-        await run('log.record', { log_action: 'media.upload', log_status: 500, log_error_code: 'UPLOAD_FAILED' })
-        return toMcpToolResult({ ok: false, status: 500, error_code: 'UPLOAD_FAILED', error_message: 'Failed to store uploaded image.' })
+      if (!uploaded.ok) {
+        return toMcpToolResult({
+          ok: false,
+          status: uploaded.status,
+          error_code: uploaded.code,
+          error_message: uploaded.message,
+        })
       }
-
-      const { data: pubUrl } = admin.storage.from(prepData.bucket).getPublicUrl(storagePath)
-      await run('log.record', { log_action: 'media.upload', log_status: 201 })
 
       return toMcpToolResult({
         ok: true,
         status: 201,
         data: {
-          url: pubUrl.publicUrl,
-          bucket: prepData.bucket,
-          path: storagePath,
-          mime_type: detectedMime,
-          size_bytes: buffer.length,
+          url: uploaded.url,
+          bucket: uploaded.bucket,
+          path: uploaded.path,
+          mime_type: uploaded.mime_type,
+          size_bytes: uploaded.size_bytes,
         },
       })
     },

@@ -306,7 +306,7 @@ export const OPENAPI_SPEC = {
       post: {
         tags: ['Media'],
         summary: 'Upload an image (PNG, JPEG, WebP, GIF, max 10 MB)',
-        description: 'Requires scope: media:write. Multipart form-data with "file", optional "kind" (cover|inline|logo|publication_cover), and optional "publication_id". Requires server-side SUPABASE_SERVICE_ROLE_KEY for headless uploads.',
+        description: 'Requires scope: media:write. Multipart form-data with "file", optional "kind" (cover|inline|logo|publication_cover), and optional "publication_id".',
         requestBody: {
           required: true,
           content: {
