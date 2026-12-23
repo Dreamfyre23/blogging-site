@@ -1,5 +1,6 @@
 import { Eye, PenSquare } from 'lucide-react'
 import Link from 'next/link'
+import { ArticleCoverPlaceholder } from '@/components/articles/ArticleCoverPlaceholder'
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Card } from '@/components/ui/card'
@@ -46,15 +47,17 @@ export function ArticleTable({ articles }: ArticleTableProps) {
                 <tr key={article.id} className="transition-colors hover:bg-muted/30">
                   <td className="px-4 py-3.5">
                     <div className="flex items-center gap-3">
-                      {article.cover_image_url ? (
-                        <img
-                          src={article.cover_image_url}
-                          alt=""
-                          className="hidden h-11 w-16 shrink-0 rounded-md object-cover bg-muted sm:block"
-                        />
-                      ) : (
-                        <div className="hidden h-11 w-16 shrink-0 rounded-md bg-muted sm:block" />
-                      )}
+                      <div className="hidden h-11 w-16 shrink-0 overflow-hidden rounded-md bg-muted sm:block">
+                        {article.cover_image_url ? (
+                          <img
+                            src={article.cover_image_url}
+                            alt=""
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <ArticleCoverPlaceholder compact className="h-full w-full" />
+                        )}
+                      </div>
                       <div className="min-w-0 max-w-[260px] xl:max-w-[340px] space-y-0.5">
                         <p className="truncate font-semibold text-foreground">{article.title}</p>
                         <p className="truncate text-xs text-muted-foreground">

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ChevronLeft, ChevronRight, FileText, Globe, Rss, Tag, Users } from 'lucide-react'
+import { ArticleCoverPlaceholder } from '@/components/articles/ArticleCoverPlaceholder'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -254,18 +255,20 @@ export default async function Page({ params, searchParams }: PublicationPageProp
                         </p>
                       )}
                     </div>
-                    {article.cover_image_url && (
-                      <Link
-                        href={`/p/${publication.slug}/${article.slug}`}
-                        className="block aspect-[16/10] w-full shrink-0 overflow-hidden rounded-lg bg-muted sm:w-44"
-                      >
+                    <Link
+                      href={`/p/${publication.slug}/${article.slug}`}
+                      className="block aspect-[16/10] w-full shrink-0 overflow-hidden rounded-lg bg-muted sm:w-44"
+                    >
+                      {article.cover_image_url ? (
                         <img
                           src={article.cover_image_url}
                           alt={article.title}
                           className="h-full w-full object-cover"
                         />
-                      </Link>
-                    )}
+                      ) : (
+                        <ArticleCoverPlaceholder className="h-full w-full" />
+                      )}
+                    </Link>
                   </div>
                 </Card>
               ))}

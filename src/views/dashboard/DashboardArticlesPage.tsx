@@ -17,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import Link from 'next/link'
+import { ArticleCoverPlaceholder } from '@/components/articles/ArticleCoverPlaceholder'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { EmptyState } from '@/components/common/EmptyState'
 import { PageHeader } from '@/components/common/PageHeader'
@@ -358,13 +359,17 @@ export function DashboardArticlesPage() {
                 className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-muted/25 lg:flex-row lg:items-center lg:justify-between"
               >
                 <div className="flex items-start gap-3.5 min-w-0">
-                  {article.cover_image_url && (
-                    <img
-                      src={article.cover_image_url}
-                      alt=""
-                      className="hidden h-12 w-20 shrink-0 rounded-md object-cover bg-muted sm:block"
-                    />
-                  )}
+                  <div className="hidden h-12 w-20 shrink-0 overflow-hidden rounded-md bg-muted sm:block">
+                    {article.cover_image_url ? (
+                      <img
+                        src={article.cover_image_url}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <ArticleCoverPlaceholder compact className="h-full w-full" />
+                    )}
+                  </div>
                   <div className="min-w-0 space-y-1">
                     <Link
                       href={`${ROUTES.dashboardArticles}/${article.id}/edit`}

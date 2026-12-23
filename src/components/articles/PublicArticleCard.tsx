@@ -1,5 +1,6 @@
 import Image from 'next/image'
 import Link from 'next/link'
+import { ArticleCoverPlaceholder } from '@/components/articles/ArticleCoverPlaceholder'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { BookmarkButton } from '@/features/engagement/components/BookmarkButton'
@@ -29,8 +30,8 @@ export function PublicArticleCard({
           className,
         )}
       >
-        {article.cover_image_url && (
-          <Link href={href} className="relative block aspect-[16/9] overflow-hidden bg-muted">
+        <Link href={href} className="relative block aspect-[16/9] overflow-hidden bg-muted">
+          {article.cover_image_url ? (
             <Image
               src={article.cover_image_url}
               alt={article.title}
@@ -38,8 +39,10 @@ export function PublicArticleCard({
               sizes="(max-width: 768px) 100vw, 50vw"
               className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
             />
-          </Link>
-        )}
+          ) : (
+            <ArticleCoverPlaceholder className="h-full w-full transition-transform duration-300 group-hover:scale-[1.02]" />
+          )}
+        </Link>
         <div className="flex flex-1 flex-col gap-3 p-5">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Link href={authorPath(article.author.username)} className="shrink-0">
@@ -177,11 +180,11 @@ export function PublicArticleCard({
           )}
         </div>
 
-        {article.cover_image_url && (
-          <Link
-            href={href}
-            className="relative block aspect-[16/10] w-full shrink-0 overflow-hidden rounded-lg bg-muted sm:w-44 md:w-48"
-          >
+        <Link
+          href={href}
+          className="relative block aspect-[16/10] w-full shrink-0 overflow-hidden rounded-lg bg-muted sm:w-44 md:w-48"
+        >
+          {article.cover_image_url ? (
             <Image
               src={article.cover_image_url}
               alt={article.title}
@@ -189,8 +192,10 @@ export function PublicArticleCard({
               sizes="(max-width: 640px) 100vw, 192px"
               className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             />
-          </Link>
-        )}
+          ) : (
+            <ArticleCoverPlaceholder className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]" />
+          )}
+        </Link>
       </div>
     </article>
   )
