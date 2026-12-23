@@ -24,6 +24,18 @@ const ENDPOINTS = [
   { method: 'GET', path: '/publications', scope: 'publications:read', desc: 'List publications you belong to with your role.' },
   { method: 'GET', path: '/publications/:publicationId', scope: 'publications:read', desc: 'Retrieve publication metadata, categories, and member count.' },
   { method: 'GET', path: '/profile', scope: 'profile:read', desc: 'Retrieve the authenticated token owner profile.' },
+  { method: 'GET', path: '/bookmarks', scope: 'articles:read', desc: 'List your private bookmarked articles (paginated).' },
+  { method: 'POST / DELETE', path: '/articles/:articleId/bookmark', scope: 'articles:write', desc: 'Bookmark or remove bookmark on a published article.' },
+  { method: 'POST / DELETE', path: '/articles/:articleId/reactions', scope: 'articles:write', desc: 'Set/change (like or clap) or remove reaction on an article.' },
+  { method: 'GET / POST', path: '/articles/:articleId/comments', scope: 'articles:read / write', desc: 'List published comments or post a comment/reply.' },
+  { method: 'PATCH / DELETE', path: '/comments/:commentId', scope: 'articles:write', desc: 'Edit, moderate status, or soft-delete a comment.' },
+  { method: 'POST / DELETE', path: '/comments/:commentId/reactions', scope: 'articles:write', desc: 'React to or remove reaction on a published comment.' },
+  { method: 'POST / DELETE', path: '/authors/:userId/follow', scope: 'articles:write', desc: 'Follow or unfollow an author profile.' },
+  { method: 'POST / DELETE', path: '/publications/:publicationId/follow', scope: 'articles:write', desc: 'Follow or unfollow a publication.' },
+  { method: 'GET', path: '/notifications', scope: 'profile:read', desc: 'List in-app notifications and unread count.' },
+  { method: 'POST', path: '/notifications/:notificationId/read', scope: 'articles:write', desc: 'Mark a notification as read (or POST /notifications/read-all).' },
+  { method: 'GET', path: '/feed', scope: 'articles:read', desc: 'Personalized chronological feed from followed authors and publications.' },
+  { method: 'GET / DELETE', path: '/history', scope: 'articles:read / write', desc: 'List or clear private reading history (?article_id= removes one).' },
 ]
 
 const ERROR_CODES = [
@@ -97,8 +109,26 @@ if (created.success) {
     method: 'POST',
     headers: { 'Authorization': \`Bearer \${TOKEN}\` },
   });
-}`,
+}
+
+// Single-request multipart upload (cover + inline image):
+const form = new FormData();
+form.set('payload', JSON.stringify({
+  title: 'Post with Attached Images',
+  content: {
+    type: 'doc',
+    content: [{ type: 'image', attrs: { src: 'attachment://diagram.png', alt: 'Diagram' } }],
+  },
+}));
+form.set('cover_image', coverBlob, 'cover.png');
+form.append('images', diagramBlob, 'diagram.png');
+await fetch(\`\${BASE}/articles\`, {
+  method: 'POST',
+  headers: { 'Authorization': \`Bearer \${TOKEN}\` },
+  body: form,
+});`,
     py: `import os
+import json
 import requests
 
 BASE = "${baseUrl}/api/v1"
@@ -120,7 +150,23 @@ res = requests.post(f"{BASE}/articles", headers=HEADERS, json={
 res.raise_for_status()
 article_id = res.json()["data"]["id"]
 
-requests.post(f"{BASE}/articles/{article_id}/publish", headers=HEADERS).raise_for_status()`,
+requests.post(f"{BASE}/articles/{article_id}/publish", headers=HEADERS).raise_for_status()
+
+# Or upload cover + inline image in one multipart/form-data POST /articles call:
+payload = {
+    "title": "Post with Attached Images",
+    "content": {
+        "type": "doc",
+        "content": [{"type": "image", "attrs": {"src": "attachment://diagram.png", "alt": "Diagram"}}],
+    },
+}
+with open("cover.png", "rb") as cover, open("diagram.png", "rb") as diag:
+    requests.post(
+        f"{BASE}/articles",
+        headers={"Authorization": f"Bearer {os.environ['BLOG_API_TOKEN']}"},
+        data={"payload": json.dumps(payload)},
+        files=[("cover_image", ("cover.png", cover, "image/png")), ("images", ("diagram.png", diag, "image/png"))],
+    ).raise_for_status()`,
   }
 
   async function handleCopy() {
