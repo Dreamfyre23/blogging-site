@@ -181,16 +181,31 @@ export const OPENAPI_SPEC = {
       post: {
         tags: ['Articles'],
         summary: 'Create a draft or pending_review article',
-        description: 'Requires scope: articles:write. author_id is always derived from the API token owner.',
+        description:
+          'Requires scope: articles:write (plus media:write when uploading image files in multipart/form-data). author_id is always derived from the API token owner. Supports application/json or multipart/form-data with cover_image and inline images referenced via attachment://<filename>.',
         parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }],
         requestBody: {
           required: true,
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/ArticleCreateInput' } } },
+          content: {
+            'application/json': { schema: { $ref: '#/components/schemas/ArticleCreateInput' } },
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                properties: {
+                  payload: { type: 'string', description: 'JSON string matching ArticleCreateInput.' },
+                  title: { type: 'string', minLength: 1, maxLength: 200 },
+                  content: { type: 'string', description: 'Tiptap JSON string (use attachment://<filename> in image attrs.src to map uploaded files).' },
+                  cover_image: { type: 'string', format: 'binary', description: 'Header/cover image file (PNG, JPEG, WebP, GIF, max 10 MB).' },
+                  images: { type: 'array', items: { type: 'string', format: 'binary' }, description: 'Inline image files referenced in content by attachment://<filename> or filename.' },
+                },
+              },
+            },
+          },
         },
         responses: {
           '201': { description: 'Article created.' },
           '409': { description: 'Duplicate slug or idempotency key conflict.' },
-          '413': { description: 'Payload exceeds 2 MB.' },
+          '413': { description: 'Payload exceeds 2 MB (JSON) / 25 MB (multipart).' },
           '422': { description: 'Validation error.' },
         },
       },
@@ -206,8 +221,23 @@ export const OPENAPI_SPEC = {
       patch: {
         tags: ['Articles'],
         summary: 'Update an article',
-        description: 'Requires scope: articles:write.',
+        description: 'Requires scope: articles:write (plus media:write when uploading image files via multipart/form-data).',
         parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }],
+        requestBody: {
+          content: {
+            'application/json': { schema: { type: 'object' } },
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                properties: {
+                  payload: { type: 'string' },
+                  cover_image: { type: 'string', format: 'binary' },
+                  images: { type: 'array', items: { type: 'string', format: 'binary' } },
+                },
+              },
+            },
+          },
+        },
         responses: { '200': { description: 'Updated article.' }, '403': { description: 'Forbidden.' }, '404': { description: 'Not found.' }, '409': { description: 'Conflict.' } },
       },
       delete: {

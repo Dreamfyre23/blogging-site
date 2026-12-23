@@ -138,6 +138,30 @@ export async function updateProfile(
   return { profile: data }
 }
 
+export async function updateProfileAvatar(
+  userId: string,
+  avatarUrl: string | null,
+): Promise<{ profile: Profile | null; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { profile: null, error: 'Supabase is not configured.' }
+  }
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({
+      avatar_url: avatarUrl?.trim() || null,
+    })
+    .eq('id', userId)
+    .select('id, username, display_name, bio, avatar_url, website_url, created_at, updated_at')
+    .single()
+
+  if (error) {
+    return { profile: null, error: mapProfileError(error.message, error.code) }
+  }
+
+  return { profile: data }
+}
+
 export async function getPublishedArticlesByAuthorId(
   authorId: string,
 ): Promise<{ articles: PublishedArticleSummary[]; error?: string }> {

@@ -71,12 +71,12 @@ paths:
     get:
       summary: List accessible articles (scope articles:read)
     post:
-      summary: Create a draft or pending_review article (scope articles:write)
+      summary: Create a draft or pending_review article with JSON or multipart/form-data + cover/inline images (scope articles:write, plus media:write when uploading files)
   /articles/{articleId}:
     get:
       summary: Get article details (scope articles:read)
     patch:
-      summary: Update article metadata and content (scope articles:write)
+      summary: Update article metadata, content, and optional multipart/form-data images (scope articles:write, plus media:write when uploading files)
     delete:
       summary: Delete an article (scope articles:write)
   /articles/{articleId}/publish:

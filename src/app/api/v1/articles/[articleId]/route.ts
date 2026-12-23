@@ -1,9 +1,9 @@
 import type { NextRequest } from 'next/server'
 import crypto from 'node:crypto'
 import { dispatchApiAction, requireApiToken } from '@/lib/api/handler'
+import { parseArticleRequestWithMedia } from '@/lib/api/mediaUpload'
 import { apiError, gatewayToResponse } from '@/lib/api/responses/envelope'
 import { callApiGateway } from '@/lib/api/supabaseGateway'
-import { hashRequestPayload, parseJsonBody } from '@/lib/api/validation/requests'
 import { emitWebhookEvent } from '@/lib/api/webhooks/types'
 
 export const dynamic = 'force-dynamic'
@@ -26,22 +26,26 @@ export async function PATCH(
   const auth = await requireApiToken(request)
   if (!auth.ok) return auth.response
 
-  const parsed = await parseJsonBody(request)
+  const parsed = await parseArticleRequestWithMedia({
+    request,
+    token: auth.token,
+    ctx: auth.ctx,
+    mode: 'update',
+    logPath: `/api/v1/articles/${articleId}`,
+  })
   if (!parsed.ok) {
     return apiError(parsed.code, parsed.message, {
       status: parsed.status,
       requestId: auth.ctx.request_id,
+      rateLimit: parsed.rateLimit,
     })
   }
 
-  const { author_id: _ignoredAuthorId, ...safeBody } = parsed.body
-  void _ignoredAuthorId
-
   const result = await callApiGateway(auth.token, 'articles.update', {
     ...auth.ctx,
-    ...safeBody,
+    ...parsed.body,
     article_id: articleId,
-    request_hash: hashRequestPayload(parsed.raw),
+    request_hash: parsed.requestHash,
   })
 
   if (result.ok && !result.replayed && result.data && typeof result.data === 'object') {

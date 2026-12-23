@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
-import { ExternalLink, Loader2 } from 'lucide-react'
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { ExternalLink, Loader2, Trash2, Upload } from 'lucide-react'
 import Link from 'next/link'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -17,7 +17,8 @@ import {
   validateOptionalUrl,
   validateUsername,
 } from '@/features/auth/utils/validation'
-import { updateProfile } from '@/features/users/services/profileService'
+import { updateProfile, updateProfileAvatar } from '@/features/users/services/profileService'
+import { deleteUserAvatarByUrl, uploadUserAvatar } from '@/lib/storage'
 import { authorPath } from '@/lib/routes'
 import { formatDate } from '@/utils/format'
 import type { Profile } from '@/features/auth/types'
@@ -31,31 +32,92 @@ interface FieldErrors {
   displayName?: string
   username?: string
   bio?: string
-  avatarUrl?: string
   websiteUrl?: string
 }
 
 export function ProfileForm({ profile, onSaved }: ProfileFormProps) {
+  const avatarInputRef = useRef<HTMLInputElement | null>(null)
   const [displayName, setDisplayName] = useState(profile.display_name)
   const [username, setUsername] = useState(profile.username)
   const [bio, setBio] = useState(profile.bio ?? '')
   const [avatarUrl, setAvatarUrl] = useState(profile.avatar_url ?? '')
   const [websiteUrl, setWebsiteUrl] = useState(profile.website_url ?? '')
   const [saving, setSaving] = useState(false)
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [avatarMessage, setAvatarMessage] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
+
+  async function handleAvatarChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || uploadingAvatar) return
+
+    setError(null)
+    setSaved(false)
+    setAvatarMessage(null)
+    setUploadingAvatar(true)
+
+    const previousUrl = avatarUrl.trim() || null
+    const uploaded = await uploadUserAvatar(profile.id, file)
+    if (uploaded.error || !uploaded.publicUrl) {
+      setUploadingAvatar(false)
+      setError(uploaded.error ?? 'Unable to upload profile picture.')
+      return
+    }
+
+    const updated = await updateProfileAvatar(profile.id, uploaded.publicUrl)
+    setUploadingAvatar(false)
+
+    if (updated.error) {
+      await deleteUserAvatarByUrl(uploaded.publicUrl)
+      setError(updated.error)
+      return
+    }
+
+    setAvatarUrl(uploaded.publicUrl)
+    if (previousUrl && previousUrl !== uploaded.publicUrl) {
+      await deleteUserAvatarByUrl(previousUrl)
+    }
+    await onSaved()
+    setAvatarMessage('Profile picture updated.')
+  }
+
+  async function handleRemoveAvatar() {
+    if (!avatarUrl || uploadingAvatar) return
+    setError(null)
+    setSaved(false)
+    setAvatarMessage(null)
+    setUploadingAvatar(true)
+
+    const previousUrl = avatarUrl.trim()
+    const updated = await updateProfileAvatar(profile.id, null)
+    setUploadingAvatar(false)
+
+    if (updated.error) {
+      setError(updated.error)
+      return
+    }
+
+    setAvatarUrl('')
+    if (previousUrl) {
+      await deleteUserAvatarByUrl(previousUrl)
+    }
+    await onSaved()
+    setAvatarMessage('Profile picture removed.')
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
     setSaved(false)
+    setAvatarMessage(null)
 
     const errors: FieldErrors = {
       displayName: validateDisplayName(displayName) ?? undefined,
       username: validateUsername(username) ?? undefined,
       bio: validateBio(bio) ?? undefined,
-      avatarUrl: validateOptionalUrl(avatarUrl, 'Avatar URL') ?? undefined,
       websiteUrl: validateOptionalUrl(websiteUrl, 'Website URL') ?? undefined,
     }
     setFieldErrors(errors)
@@ -81,11 +143,7 @@ export function ProfileForm({ profile, onSaved }: ProfileFormProps) {
     setSaved(true)
   }
 
-  const trimmedAvatarPreview = avatarUrl.trim()
-  const previewSrc =
-    trimmedAvatarPreview && !validateOptionalUrl(trimmedAvatarPreview, 'Avatar URL')
-      ? trimmedAvatarPreview
-      : undefined
+  const previewSrc = avatarUrl.trim() || undefined
 
   return (
     <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-6">
@@ -108,32 +166,68 @@ export function ProfileForm({ profile, onSaved }: ProfileFormProps) {
 
         <CardContent className="space-y-5">
           {error && <AuthStatusAlert variant="error" message={error} />}
-          {saved && (
-            <AuthStatusAlert variant="success" message="Your profile has been updated." />
+          {(saved || avatarMessage) && (
+            <AuthStatusAlert
+              variant="success"
+              message={avatarMessage ?? 'Your profile has been updated.'}
+            />
           )}
 
-          {/* Avatar preview & URL field (prepared for future Supabase Storage upload) */}
+          {/* Profile picture upload (Supabase Storage avatars bucket) */}
           <div className="flex flex-col gap-4 rounded-xl border border-border bg-muted/25 p-4 sm:flex-row sm:items-center">
-            <Avatar name={displayName || profile.display_name} src={previewSrc} size="xl" />
-            <div className="flex-1 space-y-2">
-              <label htmlFor="settings-avatar-url" className="text-sm font-medium text-foreground">
-                Avatar URL
-              </label>
-              <Input
-                id="settings-avatar-url"
-                type="url"
-                value={avatarUrl}
-                onChange={(e) => setAvatarUrl(e.target.value)}
-                placeholder="https://example.com/avatar.png"
-                aria-invalid={Boolean(fieldErrors.avatarUrl)}
-              />
-              {fieldErrors.avatarUrl ? (
-                <p className="text-xs text-destructive">{fieldErrors.avatarUrl}</p>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  Paste an image URL for now. Direct uploads via Supabase Storage will be added later.
-                </p>
+            <div className="relative inline-flex shrink-0 self-start sm:self-center">
+              <Avatar name={displayName || profile.display_name} src={previewSrc} size="xl" />
+              {uploadingAvatar && (
+                <div className="absolute inset-0 flex items-center justify-center rounded-full bg-background/75">
+                  <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden="true" />
+                </div>
               )}
+            </div>
+            <div className="flex-1 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="settings-avatar-file" className="text-sm font-medium text-foreground">
+                  Profile picture
+                </label>
+                <span className="text-[11px] text-muted-foreground">
+                  PNG, JPEG, WebP, GIF · max 5 MB
+                </span>
+              </div>
+              <input
+                ref={avatarInputRef}
+                id="settings-avatar-file"
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                disabled={uploadingAvatar || saving}
+                onChange={(e) => void handleAvatarChange(e)}
+                className="sr-only"
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={uploadingAvatar || saving}
+                  onClick={() => avatarInputRef.current?.click()}
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  {previewSrc ? 'Change photo' : 'Upload photo'}
+                </Button>
+                {previewSrc && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={uploadingAvatar || saving}
+                    onClick={() => void handleRemoveAvatar()}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Remove
+                  </Button>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Upload a photo directly from your device. It is stored securely and displayed on your author profile and articles.
+              </p>
             </div>
           </div>
 

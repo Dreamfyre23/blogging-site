@@ -13,9 +13,9 @@ interface DeveloperDocsTabProps {
 
 const ENDPOINTS = [
   { method: 'GET', path: '/articles', scope: 'articles:read', desc: 'List accessible articles with page, page_size (max 50), status, publication_id, search, sort, from_date, to_date.' },
-  { method: 'POST', path: '/articles', scope: 'articles:write', desc: 'Create a draft or pending_review article (supports Idempotency-Key).' },
+  { method: 'POST', path: '/articles', scope: 'articles:write', desc: 'Create a draft or pending_review article (supports JSON or multipart/form-data with cover_image + inline images and Idempotency-Key).' },
   { method: 'GET', path: '/articles/:articleId', scope: 'articles:read', desc: 'Retrieve article details, tags, category, and canonical path.' },
-  { method: 'PATCH', path: '/articles/:articleId', scope: 'articles:write', desc: 'Update title, slug, excerpt, Tiptap JSON content, tags, SEO fields, or status.' },
+  { method: 'PATCH', path: '/articles/:articleId', scope: 'articles:write', desc: 'Update title, slug, excerpt, Tiptap JSON content, tags, SEO fields, status, or multipart/form-data images.' },
   { method: 'DELETE', path: '/articles/:articleId', scope: 'articles:write', desc: 'Delete an article (204 No Content).' },
   { method: 'POST', path: '/articles/:articleId/publish', scope: 'articles:publish', desc: 'Publish immediately (optional visibility: public | unlisted).' },
   { method: 'POST', path: '/articles/:articleId/unpublish', scope: 'articles:publish', desc: 'Unpublish an article back to draft.' },
@@ -62,7 +62,14 @@ curl -X POST ${baseUrl}/api/v1/articles \\
   }'
 
 curl -X POST ${baseUrl}/api/v1/articles/ARTICLE_ID/publish \\
-  -H "Authorization: Bearer bp_live_YOUR_TOKEN"`,
+  -H "Authorization: Bearer bp_live_YOUR_TOKEN"
+
+# Or upload cover + inline image in the same POST /articles request (requires articles:write + media:write + SUPABASE_SERVICE_ROLE_KEY):
+curl -X POST ${baseUrl}/api/v1/articles \\
+  -H "Authorization: Bearer bp_live_YOUR_TOKEN" \\
+  -F 'payload={"title":"Post with Images","content":{"type":"doc","content":[{"type":"image","attrs":{"src":"attachment://diagram.png","alt":"Architecture"}}]}}' \\
+  -F "cover_image=@./cover.png" \\
+  -F "images=@./diagram.png"`,
     js: `const BASE = '${baseUrl}/api/v1';
 const TOKEN = process.env.BLOG_API_TOKEN;
 

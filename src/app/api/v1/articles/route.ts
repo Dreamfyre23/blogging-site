@@ -1,9 +1,9 @@
 import type { NextRequest } from 'next/server'
 import crypto from 'node:crypto'
 import { dispatchApiAction, requireApiToken } from '@/lib/api/handler'
+import { parseArticleRequestWithMedia } from '@/lib/api/mediaUpload'
 import { apiError, gatewayToResponse } from '@/lib/api/responses/envelope'
 import { callApiGateway } from '@/lib/api/supabaseGateway'
-import { hashRequestPayload, parseJsonBody } from '@/lib/api/validation/requests'
 import { emitWebhookEvent } from '@/lib/api/webhooks/types'
 
 export const dynamic = 'force-dynamic'
@@ -29,22 +29,25 @@ export async function POST(request: NextRequest) {
   const auth = await requireApiToken(request)
   if (!auth.ok) return auth.response
 
-  const parsed = await parseJsonBody(request)
+  const parsed = await parseArticleRequestWithMedia({
+    request,
+    token: auth.token,
+    ctx: auth.ctx,
+    mode: 'create',
+    logPath: '/api/v1/articles',
+  })
   if (!parsed.ok) {
     return apiError(parsed.code, parsed.message, {
       status: parsed.status,
       requestId: auth.ctx.request_id,
+      rateLimit: parsed.rateLimit,
     })
   }
 
-  // Strip client-supplied author_id defensively (Postgres also always derives author_id from token)
-  const { author_id: _ignoredAuthorId, ...safeBody } = parsed.body
-  void _ignoredAuthorId
-
   const result = await callApiGateway(auth.token, 'articles.create', {
     ...auth.ctx,
-    ...safeBody,
-    request_hash: hashRequestPayload(parsed.raw),
+    ...parsed.body,
+    request_hash: parsed.requestHash,
   })
 
   if (result.ok && !result.replayed && result.data && typeof result.data === 'object') {
